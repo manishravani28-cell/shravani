@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title><b>AI Student Financial Manager</b></title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; background: #f7f7fc; margin: 0; padding: 20px;}
+    h1 { color: #374151; }
+    .container { max-width: 800px; margin: auto; }
+    .dashboard, .form-section, .goals-section { margin-bottom: 32px; padding: 24px; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px #dfdfdf;}
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #eee; padding: 8px; }
+    tr:nth-child(even) { background: #f9f9f9; }
+    .alert { padding: 10px; background-color: #ffecb3; border-radius: 4px; margin-bottom: 12px; }
+    .success { background: #d6ffd6; }
+    .goal-progress { width:100%; background:#eee; border-radius:6px; }
+    .goal-progress-bar { height:10px; background:#34d399;}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <center>
+    <h1><u>AI Student Financial Manager</u></h1></center>
+    <div class="alert" id="budgetAlert" style="display:none;"></div>
+    <div class="dashboard">
+      <h3>Predictive Analytics Dashboard</h3>
+      <p><strong>Monthly Forecast:</strong> <span id="monthlyForecast"></span></p>
+      <p><strong>Estimated Savings:</strong> ₹<span id="estimatedSavings"></span></p>
+      <h4>Spending Breakdown</h4>
+      <canvas id="spendChart" width="700" height="260"></canvas>
+    </div>
+
+    <div class="form-section">
+      <h3>Add Expense</h3>
+      <form id="expenseForm">
+        <input type="text" id="desc" placeholder="Description" required />
+        <input type="number" id="amount" placeholder="Amount" required />
+        <input type="date" id="date" required />
+        <button type="submit">Add</button>
+      </form>
+    </div>
+
+    <div>
+      <h3>Expense History & Categories</h3>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Description</th><th>Amount (₹)</th><th>Category</th></tr>
+        </thead>
+        <tbody id="expenseTable"></tbody>
+      </table>
+    </div>
+
+    <div class="goals-section">
+      <h3>Financial Goals</h3>
+      <form id="goalForm">
+        <input type="text" id="goalDesc" placeholder="Goal" required />
+        <input type="number" id="goalTarget" placeholder="Target ₹" required />
+        <button type="submit">Add Goal</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>Goal</th><th>Achieved ₹</th><th>Target ₹</th><th>Progress</th></tr>
+        </thead>
+        <tbody id="goalTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // Categorization keywords
+    const categories = {
+      'food': ['food', 'cafe', 'restaurant', 'lunch', 'dinner', 'snack'],
+      'transport': ['uber', 'bus', 'train', 'taxi', 'petrol', 'metro'],
+      'rent': ['rent', 'hostel', 'pg'],
+      'education': ['book', 'library', 'tuition', 'course', 'exam'],
+      'entertainment': ['movie', 'game', 'concert', 'netflix', 'event'],
+      'shopping': ['clothes', 'shoes', 'mall', 'amazon', 'flipkart'],
+      'other': []
+    };
+
+    // App state
+    let expenses = [];
+    let goals = [];
+
+    // ML-inspired categorization
+    function categorize(desc) {
+      desc = desc.toLowerCase();
+      for (const [cat, kws] of Object.entries(categories))
+        if (kws.some(kw => desc.includes(kw))) return cat;
+      return 'other';
+    }
+
+    // Predictive spending analysis (basic: linear forecast based on average monthly spend)
+    function getMonthlyForecast() {
+      if (!expenses.length) return 0;
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const monthlySpends = {};
+      expenses.forEach(e => {
+        const d = new Date(e.date); const m = d.getMonth();
+        monthlySpends[m] = (monthlySpends[m] || 0) + parseFloat(e.amount);
+      });
+      const avgSpend = Object.values(monthlySpends).reduce((a,b)=>a+b,0)/Object.values(monthlySpends).length;
+      return avgSpend.toFixed(2);
+    }
+
+    // Budget alert logic
+    function updateBudgetAlert() {
+      const forecast = parseFloat(getMonthlyForecast());
+      if (forecast > 10000)
+        showAlert('Warning: Projected monthly expenses exceed your student budget limit!', false);
+      else if (forecast < 3000)
+        showAlert('Great! Spending is well controlled.', true);
+      else
+        hideAlert();
+    }
+    function showAlert(msg, success) {
+      let el = document.getElementById('budgetAlert');
+      el.innerText = msg;
+      el.className = 'alert' + (success ? ' success' : '');
+      el.style.display = '';
+    }
+    function hideAlert() { document.getElementById('budgetAlert').style.display='none'; }
+
+    // Goal tracking
+    function calcGoalProgress(goal) {
+      const savings = expenses.filter(e=>categorize(e.desc)==='other'||e.category==='other').map(e=>parseFloat(e.amount)).reduce((a,b)=>a+b,0);
+      return Math.min(savings, goal.target);
+    }
+
+    // Chart.js alternative: pure canvas chart for web page
+    function drawChart() {
+      const ctx = document.getElementById('spendChart').getContext('2d');
+      ctx.clearRect(0,0,700,260);
+      const cats = Object.keys(categories);
+      const data = {};
+      cats.forEach(c=>data[c]=0);
+      expenses.forEach(e=>{
+        const cat = e.category || categorize(e.desc);
+        data[cat] += parseFloat(e.amount) || 0;
+      });
+      const maxV = Math.max(...Object.values(data));
+      // Draw axes
+      ctx.fillStyle="#374151"; ctx.font="13px Arial";
+      ctx.fillText("Categories", 10, 20);
+      cats.forEach((c,i)=>{
+        ctx.fillText(c.charAt(0).toUpperCase()+c.slice(1), 30+(i*90),240);
+        // Bar
+        ctx.fillStyle="#34d399";
+        ctx.fillRect(30+(i*90),230-(data[c]/maxV*200),40,data[c]/maxV*200);
+        ctx.fillStyle="#111";
+        ctx.fillText('₹'+data[c].toFixed(0), 30+(i*90), 220-(data[c]/maxV*200));
+      });
+    }
+
+    // Rendering
+    function renderExpenses() {
+      let tb = document.getElementById('expenseTable');
+      tb.innerHTML = '';
+      expenses.forEach(e=>{
+        tb.innerHTML+=`<tr>
+          <td>${e.date}</td><td>${e.desc}</td>
+          <td>${parseFloat(e.amount).toFixed(2)}</td>
+          <td>${e.category || categorize(e.desc)}</td>
+        </tr>`;
+      });
+      document.getElementById('monthlyForecast').innerText = getMonthlyForecast();
+      document.getElementById('estimatedSavings').innerText = calcGoalProgress({target:999999});
+      drawChart();
+      updateBudgetAlert();
+    }
+
+    function renderGoals() {
+      let tb = document.getElementById('goalTable');
+      tb.innerHTML = '';
+      goals.forEach(g=>{
+        const prog = calcGoalProgress(g);
+        const perc = Math.min(100,prog/g.target*100).toFixed(0);
+        tb.innerHTML+=`<tr>
+          <td>${g.desc}</td>
+          <td>₹${prog.toFixed(2)}</td>
+          <td>₹${g.target}</td>
+          <td>
+            <div class="goal-progress"><div class="goal-progress-bar" style="width:${perc}%"></div></div>
+            ${perc}%
+          </td>
+        </tr>`;
+      });
+    }
+
+    // Form submissions
+    document.getElementById('expenseForm').onsubmit = function(e) {
+      e.preventDefault();
+      const desc = document.getElementById('desc').value;
+      const amount = document.getElementById('amount').value;
+      const date = document.getElementById('date').value;
+      const category = categorize(desc);
+      expenses.push({desc, amount, date, category});
+      localStorage.setItem('expenses', JSON.stringify(expenses));
+      renderExpenses();
+      document.getElementById('expenseForm').reset();
+    };
+
+    document.getElementById('goalForm').onsubmit = function(e) {
+      e.preventDefault();
+      const desc = document.getElementById('goalDesc').value;
+      const target = parseFloat(document.getElementById('goalTarget').value);
+      goals.push({desc, target});
+      localStorage.setItem('goals', JSON.stringify(goals));
+      renderGoals();
+      document.getElementById('goalForm').reset();
+    };
+
+    // Initialization
+    window.onload = function() {
+      expenses = JSON.parse(localStorage.getItem('expenses')||'[]');
+      goals = JSON.parse(localStorage.getItem('goals')||'[]');
+      renderExpenses(); renderGoals();
+    };
+
+  </script>
+  <center>
+  <h1><span style=color:black>THANK YOU </span></h1>
+  </center>
+</body>
+</html>
